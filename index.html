@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VARUNA — CDR Intelligence Platform</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700;900&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.development.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.development.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vis-network@9.1.2/dist/vis-network.min.js"></script>
+  <style>
+    :root {
+      --ink: #1a1410;
+      --paper: #f5f0e8;
+      --amber: #c8882a;
+      --amber-light: #e8a840;
+      --amber-pale: #fdf3dc;
+      --slate: #3d4a5c;
+      --slate-light: #6b7a8d;
+      --slate-pale: #eef1f5;
+      --red: #b83232;
+      --green: #2d6b4a;
+      --rule: #d4c9a8;
+      --sidebar-bg: #1e2535;
+      --sidebar-text: #c8cdd8;
+      --sidebar-active: #c8882a;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--paper);
+      font-family: 'DM Sans', sans-serif;
+      color: var(--ink);
+      min-height: 100vh;
+    }
+
+    /* Subtle grid texture on paper */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(200,136,42,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(200,136,42,0.04) 1px, transparent 1px);
+      background-size: 28px 28px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    #root { position: relative; z-index: 1; }
+
+    /* ---- TOPBAR ---- */
+    .topbar {
+      background: var(--sidebar-bg);
+      border-bottom: 3px solid var(--amber);
+      padding: 0 32px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .brand-emblem {
+      width: 36px; height: 36px;
+      background: var(--amber);
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+      color: var(--sidebar-bg);
+      font-weight: 900;
+      font-family: 'Playfair Display', serif;
+    }
+    .brand-name {
+      font-family: 'Playfair Display', serif;
+      font-weight: 700;
+      font-size: 20px;
+      color: #fff;
+      letter-spacing: 4px;
+    }
+    .brand-sub {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      color: var(--amber);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-top: 1px;
+    }
+    .topbar-status {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .status-dot {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: #7fe88a;
+      letter-spacing: 1px;
+    }
+    .status-dot::before {
+      content: '';
+      width: 7px; height: 7px;
+      background: #7fe88a;
+      border-radius: 50%;
+      animation: pulse-green 2s infinite;
+    }
+    @keyframes pulse-green {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    .topbar-time {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--slate-light);
+    }
+
+    /* ---- LAYOUT ---- */
+    .app-layout {
+      display: flex;
+      min-height: calc(100vh - 60px);
+    }
+
+    /* ---- SIDEBAR ---- */
+    .sidebar {
+      width: 240px;
+      background: var(--sidebar-bg);
+      border-right: 1px solid rgba(200,136,42,0.2);
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 8px 0 24px;
+    }
+    .sidebar-section-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 2.5px;
+      color: rgba(200,136,42,0.6);
+      text-transform: uppercase;
+      padding: 20px 20px 8px;
+    }
+    .sidebar-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 20px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--sidebar-text);
+      cursor: pointer;
+      transition: all 0.15s;
+      border-left: 3px solid transparent;
+      position: relative;
+    }
+    .sidebar-item:hover {
+      background: rgba(200,136,42,0.08);
+      color: #fff;
+    }
+    .sidebar-item.active {
+      background: rgba(200,136,42,0.12);
+      color: var(--amber);
+      border-left-color: var(--amber);
+    }
+    .sidebar-icon {
+      font-size: 15px;
+      width: 20px;
+      text-align: center;
+    }
+    .sidebar-divider {
+      height: 1px;
+      background: rgba(200,136,42,0.1);
+      margin: 12px 20px;
+    }
+
+    /* ---- MAIN CONTENT ---- */
+    .main-content {
+      flex: 1;
+      padding: 32px;
+      overflow-y: auto;
+    }
+
+    /* ---- PAGE HEADER ---- */
+    .page-header {
+      margin-bottom: 28px;
+      padding-bottom: 16px;
+      border-bottom: 2px solid var(--rule);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+    .page-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+    .page-sub {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--slate-light);
+      margin-top: 4px;
+      letter-spacing: 1px;
+    }
+
+    /* ---- CARDS ---- */
+    .card {
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 24px;
+      box-shadow: 0 2px 12px rgba(100,80,40,0.06);
+    }
+    .card-amber {
+      background: var(--amber-pale);
+      border-color: rgba(200,136,42,0.3);
+    }
+    .card-dark {
+      background: var(--sidebar-bg);
+      border-color: rgba(200,136,42,0.2);
+      color: #fff;
+    }
+
+    /* ---- FORM ELEMENTS ---- */
+    .field-label {
+      display: block;
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--slate-light);
+      margin-bottom: 6px;
+    }
+    .field-input {
+      width: 100%;
+      background: #fff;
+      border: 1.5px solid var(--rule);
+      border-radius: 4px;
+      padding: 9px 12px;
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      color: var(--ink);
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .field-input:focus {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 3px rgba(200,136,42,0.1);
+    }
+    .field-select {
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23c8882a' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 36px;
+    }
+
+    /* ---- BUTTONS ---- */
+    .btn-primary {
+      background: var(--amber);
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 10px 24px;
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-primary:hover { background: var(--amber-light); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(200,136,42,0.3); }
+    .btn-primary:disabled { background: var(--rule); color: var(--slate-light); cursor: not-allowed; transform: none; box-shadow: none; }
+    .btn-ghost {
+      background: transparent;
+      color: var(--slate);
+      border: 1.5px solid var(--rule);
+      border-radius: 4px;
+      padding: 8px 18px;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-ghost:hover { border-color: var(--amber); color: var(--amber); }
+    .btn-ghost:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-danger {
+      background: transparent;
+      color: var(--red);
+      border: 1.5px solid rgba(184,50,50,0.3);
+      border-radius: 4px;
+      padding: 6px 14px;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-danger:hover { background: rgba(184,50,50,0.08); border-color: var(--red); }
+
+    /* ---- STAT TILES ---- */
+    .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .stat-tile {
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 18px 20px;
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-tile::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 3px; height: 100%;
+      background: var(--amber);
+    }
+    .stat-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--slate-light);
+      margin-bottom: 8px;
+    }
+    .stat-value {
+      font-family: 'Playfair Display', serif;
+      font-size: 32px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1;
+    }
+    .stat-value.danger { color: var(--red); }
+    .stat-value.success { color: var(--green); }
+    .stat-value.amber { color: var(--amber); }
+
+    /* ---- DATA TABLE ---- */
+    .data-table-wrap {
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .data-table th {
+      background: var(--slate-pale);
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--slate);
+      padding: 12px 16px;
+      text-align: left;
+      border-bottom: 1.5px solid var(--rule);
+    }
+    .data-table td {
+      padding: 10px 16px;
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: var(--ink);
+      border-bottom: 1px solid #f0ebe0;
+    }
+    .data-table tr:hover td { background: var(--amber-pale); }
+    .data-table tr:last-child td { border-bottom: none; }
+
+    /* ---- BADGES ---- */
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 2px;
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      font-weight: 500;
+    }
+    .badge-amber { background: rgba(200,136,42,0.15); color: #8b5e14; border: 1px solid rgba(200,136,42,0.3); }
+    .badge-red { background: rgba(184,50,50,0.1); color: var(--red); border: 1px solid rgba(184,50,50,0.25); }
+    .badge-green { background: rgba(45,107,74,0.1); color: var(--green); border: 1px solid rgba(45,107,74,0.25); }
+    .badge-slate { background: var(--slate-pale); color: var(--slate); border: 1px solid var(--rule); }
+
+    /* ---- CASE CARD (HOME) ---- */
+    .case-card {
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 20px 24px;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .case-card:hover {
+      border-color: var(--amber);
+      box-shadow: 0 4px 16px rgba(100,80,40,0.1);
+      transform: translateX(3px);
+    }
+    .case-num {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--amber);
+      letter-spacing: 1px;
+      margin-bottom: 4px;
+    }
+    .case-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 18px;
+      color: var(--ink);
+    }
+    .case-meta {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--slate-light);
+      margin-top: 4px;
+    }
+
+    /* ---- UPLOAD STRIP ---- */
+    .upload-strip {
+      background: #fff;
+      border: 1.5px dashed var(--amber);
+      border-radius: 6px;
+      padding: 16px 24px;
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+
+    /* ---- ALERT ---- */
+    .alert {
+      padding: 10px 16px;
+      border-radius: 4px;
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+    }
+    .alert-error { background: rgba(184,50,50,0.08); color: var(--red); border: 1px solid rgba(184,50,50,0.2); }
+    .alert-success { background: rgba(45,107,74,0.08); color: var(--green); border: 1px solid rgba(45,107,74,0.2); }
+    .alert-info { background: rgba(200,136,42,0.08); color: #7a5210; border: 1px solid rgba(200,136,42,0.25); }
+
+    /* ---- SPINNER ---- */
+    .spinner {
+      width: 36px; height: 36px;
+      border: 3px solid var(--rule);
+      border-top-color: var(--amber);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ---- SECTION HEADING ---- */
+    .section-heading {
+      font-family: 'Playfair Display', serif;
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--rule);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-heading::before {
+      content: '';
+      display: inline-block;
+      width: 4px;
+      height: 18px;
+      background: var(--amber);
+      border-radius: 2px;
+    }
+
+    /* ---- PANEL TOGGLE ---- */
+    .tab-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      padding: 7px 16px;
+      border-radius: 4px;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      border: 1.5px solid var(--rule);
+      background: transparent;
+      color: var(--slate);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn.active {
+      background: var(--amber);
+      color: #fff;
+      border-color: var(--amber);
+    }
+
+    /* ---- GEO FORM ---- */
+    .geo-section { margin-bottom: 20px; }
+
+    /* ---- FILE LABEL ---- */
+    .file-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--slate-pale);
+      border: 1.5px solid var(--rule);
+      border-radius: 4px;
+      padding: 9px 16px;
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: var(--slate);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .file-label:hover { border-color: var(--amber); color: var(--amber); }
+
+    /* ---- FORMAT GUIDE ---- */
+    .format-guide {
+      background: var(--amber-pale);
+      border: 1px solid rgba(200,136,42,0.3);
+      border-radius: 6px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+    }
+    .format-guide h4 {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--amber);
+      margin-bottom: 10px;
+    }
+    .format-guide code {
+      display: block;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      background: rgba(255,255,255,0.7);
+      border: 1px solid rgba(200,136,42,0.2);
+      border-radius: 4px;
+      padding: 8px 12px;
+      margin: 6px 0;
+      color: var(--ink);
+    }
+    .format-guide p {
+      font-size: 12px;
+      color: var(--slate);
+      line-height: 1.6;
+      margin-top: 8px;
+    }
+    .col-map {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .col-item {
+      background: rgba(255,255,255,0.6);
+      border: 1px solid rgba(200,136,42,0.15);
+      border-radius: 3px;
+      padding: 6px 10px;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+    }
+    .col-item strong { color: var(--amber); display: block; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 2px; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--slate-pale); }
+    ::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--amber); }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+const api = {
+  get: (url) => fetch(url).then(r => { if(!r.ok) throw new Error(r.statusText); return r.json(); }),
+  post: (url, data) => fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) }).then(r => { if(!r.ok) return r.json().then(e=>{throw new Error(e.detail||'Error')}); return r.json(); }),
+  upload: (url, fd) => fetch(url, { method:'POST', body:fd }).then(r => { if(!r.ok) return r.json().then(e=>{throw new Error(e.detail)}); return r.json(); }),
+  del: (url) => fetch(url, { method:'DELETE' }).then(r => { if(!r.ok) throw new Error(r.statusText); return r.json(); })
+};
+
+function useRoute() {
+  const [hash, setHash] = useState(window.location.hash||'#/');
+  useEffect(() => {
+    const h = () => setHash(window.location.hash||'#/');
+    window.addEventListener('hashchange', h);
+    return () => window.removeEventListener('hashchange', h);
+  }, []);
+  return { hash, navigate: (p) => { window.location.hash = p; } };
+}
+
+// ---------- TOPBAR ----------
+function Topbar({ navigate }) {
+  const [time, setTime] = useState(new Date().toISOString().slice(0,19).replace('T',' '));
+  useEffect(() => {
+    const t = setInterval(() => setTime(new Date().toISOString().slice(0,19).replace('T',' ')), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div className="topbar">
+      <div className="topbar-brand" onClick={() => navigate('#/')} style={{cursor:'pointer'}}>
+        <div className="brand-emblem">V</div>
+        <div>
+          <div className="brand-name">VARUNA</div>
+          <div className="brand-sub">CDR Intelligence Platform</div>
+        </div>
+      </div>
+      <div className="topbar-status">
+        <div className="status-dot">SYSTEM ACTIVE</div>
+        <div className="topbar-time">{time} UTC</div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- HOME ----------
+function HomePage({ navigate }) {
+  const [cases, setCases] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ case_number:'', title:'', subscriber_number:'', officer_name:'', officer_designation:'' });
+  const [submitting, setSubmitting] = useState(false);
+  const [search, setSearch] = useState('');
+
+  const load = useCallback(async () => {
+    try { setCases(await api.get('/api/cases')); } catch(e){} finally { setLoading(false); }
+  }, []);
+  useEffect(() => { load(); }, []);
+
+  const createCase = async () => {
+    if(!form.case_number||!form.title||!form.subscriber_number) return;
+    setSubmitting(true);
+    try { const c = await api.post('/api/cases', form); navigate(`#/case/${c.id}`); }
+    catch(e) { alert(e.message); } finally { setSubmitting(false); }
+  };
+
+  const deleteCase = async (id, e) => {
+    e.stopPropagation();
+    if(confirm('Permanently delete this case and all records?')) {
+      try { await api.del(`/api/cases/${id}`); load(); } catch(e) { alert('Delete failed'); }
+    }
+  };
+
+  const filtered = cases.filter(c =>
+    c.case_number?.toLowerCase().includes(search.toLowerCase()) ||
+    c.title?.toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <div style={{display:'flex',minHeight:'calc(100vh - 60px)'}}>
+      <div style={{flex:1,padding:'36px 40px',maxWidth:'1000px',margin:'0 auto',width:'100%'}}>
+        <div className="page-header">
+          <div>
+            <div className="page-title">Case Registry</div>
+            <div className="page-sub">VARUNA / INVESTIGATIONS / ALL CASES</div>
+          </div>
+          <button className="btn-primary" onClick={() => setShowForm(v=>!v)}>
+            {showForm ? '✕  Close' : '+ New Case'}
+          </button>
+        </div>
+
+        {showForm && (
+          <div className="card card-amber" style={{marginBottom:'28px'}}>
+            <div className="section-heading">Register New Investigation</div>
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'16px',marginBottom:'16px'}}>
+              <div>
+                <label className="field-label">Case Number *</label>
+                <input className="field-input" placeholder="e.g. CASE-2026-001" value={form.case_number} onChange={e=>setForm({...form,case_number:e.target.value})}/>
+              </div>
+              <div>
+                <label className="field-label">Case Title / Operation *</label>
+                <input className="field-input" placeholder="Operation name or description" value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/>
+              </div>
+              <div>
+                <label className="field-label">Target Subscriber Number *</label>
+                <input className="field-input" placeholder="e.g. 917034998051" value={form.subscriber_number} onChange={e=>setForm({...form,subscriber_number:e.target.value})}/>
+              </div>
+            </div>
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'16px',marginBottom:'20px'}}>
+              <div>
+                <label className="field-label">Investigating Officer</label>
+                <input className="field-input" placeholder="Full name of I.O." value={form.officer_name} onChange={e=>setForm({...form,officer_name:e.target.value})}/>
+              </div>
+              <div>
+                <label className="field-label">Designation / Rank</label>
+                <input className="field-input" placeholder="e.g. Inspector, S.I., D.S.P." value={form.officer_designation} onChange={e=>setForm({...form,officer_designation:e.target.value})}/>
+              </div>
+            </div>
+            <button className="btn-primary" onClick={createCase} disabled={submitting||!form.case_number||!form.title||!form.subscriber_number}>
+              {submitting ? 'Creating...' : 'Register Case'}
+            </button>
+          </div>
+        )}
+
+        <div style={{marginBottom:'16px'}}>
+          <input className="field-input" placeholder="Search cases by number or title..." value={search} onChange={e=>setSearch(e.target.value)} style={{maxWidth:'360px'}}/>
+        </div>
+
+        {loading ? (
+          <div style={{display:'flex',justifyContent:'center',padding:'60px'}}><div className="spinner"/></div>
+        ) : filtered.length===0 ? (
+          <div style={{textAlign:'center',padding:'60px',color:'var(--slate-light)',fontFamily:"'DM Mono',monospace",fontSize:'13px'}}>
+            {search ? 'No matching cases found.' : 'No cases registered. Create your first case above.'}
+          </div>
+        ) : filtered.map(c => (
+          <div key={c.id} className="case-card" onClick={() => navigate(`#/case/${c.id}`)}>
+            <div>
+              <div className="case-num">⬡ {c.case_number}</div>
+              <div className="case-title">{c.title}</div>
+              <div className="case-meta">
+                {c.officer_name && <span style={{marginRight:'16px'}}>I.O.: {c.officer_name}{c.officer_designation ? ` — ${c.officer_designation}` : ''}</span>}
+                <span>{c.created_at?.slice(0,10)}</span>
+              </div>
+            </div>
+            <div style={{display:'flex',alignItems:'center',gap:'12px'}}>
+              <span className="badge badge-amber">{c.status}</span>
+              <button className="btn-danger" onClick={(e)=>deleteCase(c.id,e)}>Delete</button>
+              <span style={{color:'var(--amber)',fontSize:'20px'}}>→</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- UPLOAD PANEL ----------
+function UploadPanel({ caseId, onDone }) {
+  const [file, setFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [showGuide, setShowGuide] = useState(false);
+
+  const doUpload = async () => {
+    if(!file) return;
+    setUploading(true); setMsg(null);
+    const fd = new FormData(); fd.append('file', file);
+    try {
+      const r = await api.upload(`/api/cases/${caseId}/upload`, fd);
+      setMsg({ ok:true, text:`✓ ${r.inserted} records imported successfully.` });
+      if(onDone) onDone();
+      setFile(null); document.getElementById('cdrFile').value='';
+    } catch(e) { setMsg({ ok:false, text:`✗ ${e.message}` }); } finally { setUploading(false); }
+  };
+
+  return (
+    <div style={{marginBottom:'24px'}}>
+      <div className="upload-strip">
+        <div>
+          <label className="field-label">CDR File (CSV)</label>
+          <input type="file" accept=".csv" onChange={e=>setFile(e.target.files[0])} className="hidden" id="cdrFile" style={{display:'none'}}/>
+          <label htmlFor="cdrFile" className="file-label">
+            <span>📁</span>
+            <span>{file ? file.name : 'Choose CSV file…'}</span>
+          </label>
+        </div>
+        <button className="btn-primary" onClick={doUpload} disabled={!file||uploading}>
+          {uploading ? 'Importing…' : 'Upload & Analyse'}
+        </button>
+        <button className="btn-ghost" onClick={()=>setShowGuide(v=>!v)}>
+          {showGuide ? 'Hide Format Guide' : '? CSV Format Guide'}
+        </button>
+        {msg && <div className={`alert ${msg.ok?'alert-success':'alert-error'}`}>{msg.text}</div>}
+      </div>
+
+      {showGuide && (
+        <div className="format-guide">
+          <h4>Required CSV Format Guide</h4>
+          <p>Your CSV file must have the following columns (headers are flexible — see accepted names below):</p>
+          <code>called_number, call_date, call_time, call_duration, call_type</code>
+          <p style={{marginTop:'10px'}}>You can also use a combined datetime column:</p>
+          <code>called_number, call_datetime, call_duration, call_type</code>
+          <div className="col-map" style={{marginTop:'12px'}}>
+            <div className="col-item"><strong>Phone number</strong>called_number · b_number · phone · mobile · destination · number</div>
+            <div className="col-item"><strong>Date (separate)</strong>call_date · date · calldate</div>
+            <div className="col-item"><strong>Time (separate)</strong>call_time · time · calltime</div>
+            <div className="col-item"><strong>Combined datetime</strong>call_datetime · datetime · timestamp</div>
+            <div className="col-item"><strong>Duration</strong>call_duration · duration · talktime · duration_sec</div>
+            <div className="col-item"><strong>Call type (optional)</strong>call_type · type · category</div>
+          </div>
+          <p style={{marginTop:'12px'}}>Accepted date formats: <strong>DD-MM-YYYY</strong>, <strong>YYYY-MM-DD</strong>, <strong>DD/MM/YYYY</strong><br/>
+          Accepted time formats: <strong>HH:MM:SS</strong>, <strong>HH:MM</strong><br/>
+          Duration should be in <strong>seconds</strong>. Call type values: <strong>VOICE</strong>, <strong>SMS</strong>, <strong>INCOMING</strong>, etc.</p>
+          <div style={{marginTop:'12px',background:'rgba(255,255,255,0.5)',borderRadius:'4px',padding:'10px 14px',fontFamily:"'DM Mono',monospace",fontSize:'11px',color:'var(--slate)'}}>
+            <div style={{fontWeight:'600',color:'var(--amber)',marginBottom:'6px'}}>SAMPLE ROW:</div>
+            <div>called_number,call_date,call_time,call_duration,call_type</div>
+            <div>9876543210,17-05-2026,14:32:00,120,VOICE</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- RECORDS TAB ----------
+function RecordsTab({ caseId }) {
+  const [data, setData] = useState(null); const [page, setPage] = useState(1); const [loading, setLoading] = useState(false);
+  const load = useCallback(async (p) => { setLoading(true); try { setData(await api.get(`/api/cases/${caseId}/records?page=${p}&page_size=40`)); } catch(e){} finally{setLoading(false);} }, [caseId]);
+  useEffect(() => { load(page); }, [page, load]);
+  if(loading&&!data) return <div style={{display:'flex',justifyContent:'center',padding:'40px'}}><div className="spinner"/></div>;
+  if(!data?.records?.length) return <div style={{textAlign:'center',padding:'60px',color:'var(--slate-light)',fontFamily:"'DM Mono',monospace",fontSize:'12px'}}>No records found. Upload a CDR file above.</div>;
+  return (
+    <div>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'12px'}}>
+        <span style={{fontFamily:"'DM Mono',monospace",fontSize:'12px',color:'var(--slate-light)'}}>
+          {data.total} total records · Page {data.page} of {data.pages}
+        </span>
+        <div style={{display:'flex',gap:'8px'}}>
+          <button className="btn-ghost" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>← Prev</button>
+          <button className="btn-ghost" disabled={page>=data.pages} onClick={()=>setPage(p=>p+1)}>Next →</button>
+        </div>
+      </div>
+      <div className="data-table-wrap">
+        <table className="data-table">
+          <thead><tr><th>Called Number</th><th>Date & Time</th><th>Duration (s)</th><th>Type</th></tr></thead>
+          <tbody>
+            {data.records.map(r=>(
+              <tr key={r.id}>
+                <td style={{color:'var(--amber)'}}>{r.called_number}</td>
+                <td>{r.call_datetime?.replace('T',' ').slice(0,19)}</td>
+                <td>{r.duration_seconds}s</td>
+                <td><span className={`badge ${r.call_type==='SMS'?'badge-slate':'badge-amber'}`}>{r.call_type}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ---------- CONTACTS TAB ----------
+function ContactsTab({ caseId }) {
+  const [data, setData] = useState(null); const [loading, setLoading] = useState(true);
+  useEffect(() => { api.get(`/api/cases/${caseId}/analysis/frequency`).then(setData).finally(()=>setLoading(false)); }, [caseId]);
+  if(loading) return <div style={{display:'flex',justifyContent:'center',padding:'40px'}}><div className="spinner"/></div>;
+  if(!data?.length) return <div style={{textAlign:'center',padding:'60px',color:'var(--slate-light)',fontFamily:"'DM Mono',monospace",fontSize:'12px'}}>No data yet.</div>;
+  const max = data[0].call_count;
+  return (
+    <div className="data-table-wrap">
+      <table className="data-table">
+        <thead><tr><th>#</th><th>Contact Number</th><th>Call Count</th><th>Share</th></tr></thead>
+        <tbody>
+          {data.map((d,i)=>(
+            <tr key={i}>
+              <td style={{color:'var(--slate-light)'}}>{i+1}</td>
+              <td style={{color:'var(--amber)'}}>{d.called_number}</td>
+              <td style={{fontWeight:'600'}}>{d.call_count}</td>
+              <td>
+                <div style={{display:'flex',alignItems:'center',gap:'8px'}}>
+                  <div style={{height:'6px',background:'var(--rule)',borderRadius:'3px',width:'100px',overflow:'hidden'}}>
+                    <div style={{height:'100%',background:'var(--amber)',width:`${(d.call_count/max*100)}%`,borderRadius:'3px'}}/>
+                  </div>
+                  <span style={{fontSize:'11px',color:'var(--slate-light)'}}>{Math.round(d.call_count/max*100)}%</span>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------- HOURLY TAB ----------
+function HourlyTab({ caseId }) {
+  const [data, setData] = useState(null); const chartRef = useRef(null); const inst = useRef(null);
+  useEffect(() => { api.get(`/api/cases/${caseId}/analysis/hourly`).then(setData); }, [caseId]);
+  useEffect(() => {
+    if(!data||!chartRef.current) return;
+    if(inst.current) inst.current.destroy();
+    inst.current = new Chart(chartRef.current, {
+      type:'bar',
+      data:{ labels:data.map(d=>`${String(d.hour).padStart(2,'0')}:00`), datasets:[{ label:'Calls', data:data.map(d=>d.count), backgroundColor: data.map(d=>d.hour>=22||d.hour<=5?'rgba(184,50,50,0.7)':'rgba(200,136,42,0.7)'), borderRadius:3 }] },
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false} }, scales:{ y:{grid:{color:'rgba(0,0,0,0.05)'},ticks:{color:'#6b7a8d',font:{family:'DM Mono',size:10}}}, x:{grid:{display:false},ticks:{color:'#6b7a8d',font:{family:'DM Mono',size:10}}} } }
+    });
+    return () => { if(inst.current) inst.current.destroy(); };
+  }, [data]);
+  if(!data) return <div style={{display:'flex',justifyContent:'center',padding:'40px'}}><div className="spinner"/></div>;
+  const peak = [...data].sort((a,b)=>b.count-a.count)[0];
+  const nightCalls = data.filter(d=>d.hour>=22||d.hour<=5).reduce((s,d)=>s+d.count,0);
+  const total = data.reduce((s,d)=>s+d.count,0);
+  return (
+    <div>
+      <div className="stat-grid" style={{gridTemplateColumns:'repeat(3,1fr)'}}>
+        <div className="stat-tile"><div className="stat-label">Total Calls</div><div className="stat-value">{total}</div></div>
+        <div className="stat-tile"><div className="stat-label">Peak Hour</div><div className="stat-value amber">{String(peak.hour).padStart(2,'0')}:00</div></div>
+        <div className="stat-tile"><div className="stat-label">Night Calls (22–05)</div><div className="stat-value danger">{nightCalls}</div></div>
+      </div>
+      <div style={{height:'260px'}}><canvas ref={chartRef}/></div>
+      <div style={{marginTop:'8px',fontFamily:"'DM Mono',monospace",fontSize:'10px',color:'var(--slate-light)'}}>
+        <span style={{display:'inline-flex',alignItems:'center',gap:'4px',marginRight:'16px'}}><span style={{width:'10px',height:'10px',background:'rgba(200,136,42,0.7)',display:'inline-block',borderRadius:'2px'}}></span>Day calls</span>
+        <span style={{display:'inline-flex',alignItems:'center',gap:'4px'}}><span style={{width:'10px',height:'10px',background:'rgba(184,50,50,0.7)',display:'inline-block',borderRadius:'2px'}}></span>Night calls (22:00–05:00)</span>
+      </div>
+    </div>
+  );
+}
+
+// ---------- RELATIONSHIP TAB ----------
+function RelationshipTab({ caseId }) {
+  const [data, setData] = useState(null); const [loading, setLoading] = useState(true); const [view, setView] = useState('table');
+  const netRef = useRef(null); const netInst = useRef(null);
+  useEffect(() => { api.get(`/api/cases/${caseId}/relationship-mapping`).then(setData).finally(()=>setLoading(false)); }, [caseId]);
+  useEffect(() => {
+    if(!data||view!=='graph'||!netRef.current) return;
+    if(netInst.current) netInst.current.destroy();
+    const nodes = data.entities.map(e=>({ id:e.id, label:e.label, color: e.type==='Subscriber'?{background:'#c8882a',border:'#8b5e14'}:{background:'#3d4a5c',border:'#1e2535'}, font:{ color:'#fff', size:e.type==='Subscriber'?14:12 }, shape: e.type==='Subscriber'?'star':'dot', size: e.type==='Subscriber'?35:20+Math.min(15,(e.properties.voice_calls||0)/10) }));
+    const edges = data.relationships.map(r=>({ from:r.source, to:r.target, label:`${r.weight}`, width:Math.min(5,r.weight/8+1), color:{color:'rgba(200,136,42,0.5)'}, font:{color:'#6b7a8d',size:9} }));
+    netInst.current = new vis.Network(netRef.current, { nodes:new vis.DataSet(nodes), edges:new vis.DataSet(edges) }, { physics:{solver:'forceAtlas2Based'}, nodes:{font:{face:'DM Sans'}}, edges:{arrows:{to:{enabled:true,scaleFactor:0.5}}}, interaction:{hover:true} });
+    return () => netInst.current?.destroy();
+  }, [data, view]);
+  if(loading) return <div style={{display:'flex',justifyContent:'center',padding:'40px'}}><div className="spinner"/></div>;
+  if(!data||!data.entities.length) return <div style={{textAlign:'center',padding:'60px',color:'var(--slate-light)',fontFamily:"'DM Mono',monospace",fontSize:'12px'}}>No relationship data available.</div>;
+  return (
+    <div>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'16px'}}>
+        <div className="tab-row" style={{margin:0}}>
+          <button className={`tab-btn ${view==='table'?'active':''}`} onClick={()=>setView('table')}>Table View</button>
+          <button className={`tab-btn ${view==='graph'?'active':''}`} onClick={()=>setView('graph')}>Network Graph</button>
+        </div>
+        <span style={{fontFamily:"'DM Mono',monospace",fontSize:'11px',color:'var(--slate-light)'}}>{data.relationships.length} contacts mapped</span>
+      </div>
+      {view==='table' ? (
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead><tr><th>Contact Number</th><th>Voice Calls</th><th>SMS</th><th>Total Duration</th><th>First Contact</th><th>Type</th></tr></thead>
+            <tbody>
+              {data.relationships.map((r,i)=>(
+                <tr key={i}>
+                  <td style={{color:'var(--amber)'}}>{r.target}</td>
+                  <td>{r.properties.voice_calls}</td>
+                  <td>{r.properties.sms}</td>
+                  <td>{r.properties.total_duration}s</td>
+                  <td>{r.properties.first_seen?.slice(0,10)}</td>
+                  <td><span className={`badge ${r.type==='SMS'?'badge-slate':r.type==='MIXED'?'badge-amber':'badge-green'}`}>{r.type}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div ref={netRef} style={{height:'520px',border:'1px solid var(--rule)',borderRadius:'6px',background:'var(--sidebar-bg)'}}/>
+      )}
+    </div>
+  );
+}
+
+// ---------- BEHAVIOR TAB ----------
+function BehaviorTab({ caseId }) {
+  const [data, setData] = useState(null); const [loading, setLoading] = useState(true);
+  const chartRef = useRef(null); const inst = useRef(null);
+  useEffect(() => { api.get(`/api/cases/${caseId}/analysis/behavior`).then(setData).finally(()=>setLoading(false)); }, [caseId]);
+  useEffect(() => {
+    if(!data?.spike_data||!chartRef.current) return;
+    if(inst.current) inst.current.destroy();
+    inst.current = new Chart(chartRef.current, {
+      type:'line',
+      data:{ labels:data.spike_data.map(d=>d.date.slice(5)), datasets:[
+        { label:'Daily Calls', data:data.spike_data.map(d=>d.count), borderColor:'#c8882a', backgroundColor:'rgba(200,136,42,0.1)', fill:true, borderWidth:2, pointBackgroundColor:data.spike_data.map(d=>d.is_spike?'#b83232':'#c8882a'), pointRadius:4 },
+        { label:'Baseline', data:data.spike_data.map(d=>d.baseline), borderColor:'#6b7a8d', borderWidth:1.5, borderDash:[5,5], pointRadius:0 }
+      ]},
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{color:'#6b7a8d',font:{family:'DM Mono',size:10}}}}, scales:{ y:{grid:{color:'rgba(0,0,0,0.04)'},ticks:{color:'#6b7a8d',font:{family:'DM Mono',size:10}}}, x:{grid:{display:false},ticks:{color:'#6b7a8d',font:{family:'DM Mono',size:10},maxTicksLimit:10}} } }
+    });
+    return () => { if(inst.current) inst.current.destroy(); };
+  }, [data]);
+  if(loading) return <div style={{display:'flex',justifyContent:'center',padding:'40px'}}><div className="spinner"/></div>;
+  if(!data||data.summary.total_anomalies===0) return <div style={{textAlign:'center',padding:'60px',color:'var(--green)',fontFamily:"'DM Mono',monospace",fontSize:'12px'}}>✓ No anomalies detected. Behaviour pattern is within normal parameters.</div>;
+  const riskBadge = r => r==='HIGH'?<span className="badge badge-red">High</span>:r==='MEDIUM'?<span className="badge badge-amber">Medium</span>:<span className="badge badge-green">Low</span>;
+  return (
+    <div>
+      <div className="stat-grid" style={{gridTemplateColumns:'repeat(3,1fr)',marginBottom:'24px'}}>
+        <div className="stat-tile"><div className="stat-label">Total Anomalies</div><div className="stat-value danger">{data.summary.total_anomalies}</div></div>
+        <div className="stat-tile"><div className="stat-label">Night Activity</div><div className="stat-value amber">{data.summary.night_activity_count}</div></div>
+        <div className="stat-tile"><div className="stat-label">Volume Spikes</div><div className="stat-value">{data.summary.spike_events}</div></div>
+      </div>
+      {data.top_suspicious.length>0 && (
+        <div style={{marginBottom:'24px'}}>
+          <div className="section-heading">High-Risk Contacts</div>
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead><tr><th>Number</th><th>Risk Score</th><th>Risk Level</th><th>Flags</th></tr></thead>
+              <tbody>{data.top_suspicious.map((s,i)=><tr key={i}><td style={{color:'var(--amber)'}}>{s.number}</td><td style={{fontWeight:'600'}}>{s.score}</td><td>{riskBadge(s.risk)}</td><td style={{color:'var(--slate-light)'}}>{s.flags.join(', ')||'—'}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {data.spike_data.length>0 && (
+        <div style={{marginBottom:'24px'}}>
+          <div className="section-heading">Call Volume Trend</div>
+          <div style={{height:'240px',background:'#fff',border:'1px solid var(--rule)',borderRadius:'6px',padding:'16px'}}><canvas ref={chartRef}/></div>
+        </div>
+      )}
+      {data.event_log.length>0 && (
+        <div>
+          <div className="section-heading">Anomaly Event Log</div>
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead><tr><th>Timestamp</th><th>Number</th><th>Event Type</th><th>Description</th></tr></thead>
+              <tbody>{data.event_log.map((e,i)=>(
+                <tr key={i}>
+                  <td>{e.timestamp.slice(0,19).replace('T',' ')}</td>
+                  <td style={{color:'var(--amber)'}}>{e.number}</td>
+                  <td><span className="badge badge-slate">{e.type}</span></td>
+                  <td>{e.description}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- HEATMAP TAB ----------
+function HeatmapTab({ caseId }) {
+  const [data, setData] = useState(null); const [loading, setLoading] = useState(true);
+  useEffect(() => { api.get(`/api/cases/${caseId}/analysis/behavior`).then(setData).finally(()=>setLoading(false)); }, [caseId]);
+  if(loading) return <div style={{display:'flex',justifyContent:'center',padding:'40px'}}><div className="spinner"/></div>;
+  const hm = data?.night_heatmap||[];
+  if(!hm.length) return <div style={{textAlign:'center',padding:'60px',color:'var(--slate-light)',fontFamily:"'DM Mono',monospace",fontSize:'12px'}}>No night activity data found.</div>;
+  const days = [...new Set(hm.map(h=>h.day))].sort();
+  const hours = [...new Set(hm.map(h=>h.hour))].sort((a,b)=>a-b);
+  const lookup = {};
+  hm.forEach(h=>{ lookup[`${h.day}-${h.hour}`]=h.count; });
+  const maxCount = Math.max(...hm.map(h=>h.count));
+  return (
+    <div>
+      <div className="section-heading">Night Activity Heatmap (22:00 – 05:00)</div>
+      <div style={{overflowX:'auto'}}>
+        <table style={{borderCollapse:'separate',borderSpacing:'3px',fontFamily:"'DM Mono',monospace",fontSize:'11px'}}>
+          <thead>
+            <tr>
+              <th style={{color:'var(--slate-light)',padding:'4px 8px',textAlign:'right'}}>Hour</th>
+              {days.map(d=><th key={d} style={{color:'var(--slate-light)',padding:'4px 8px',whiteSpace:'nowrap'}}>{d.slice(5)}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {hours.map(h=>(
+              <tr key={h}>
+                <td style={{color:'var(--amber)',padding:'4px 8px',textAlign:'right'}}>{String(h).padStart(2,'0')}:00</td>
+                {days.map(d=>{
+                  const cnt = lookup[`${d}-${h}`]||0;
+                  const alpha = cnt ? 0.15+0.75*(cnt/maxCount) : 0;
+                  return <td key={d} style={{ width:'48px',height:'32px',background:`rgba(184,50,50,${alpha})`,borderRadius:'3px',textAlign:'center',color: cnt?'#fff':'transparent' }}>{cnt||''}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ---------- GEOLOCATION TAB ----------
+function GeolocationTab() {
+  const [inputMode, setInputMode] = useState('manual');
+  const [jsonInput, setJsonInput] = useState('');
+  const [form, setForm] = useState({ mcc:'404', mnc:'20', lac:'1', cellid:'5632016', radio:'lte', token:'' });
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [multiResults, setMultiResults] = useState([]);
+  const mapRef = useRef(null); const mapInst = useRef(null);
+
+  const parseAndFill = () => {
+    try {
+      const obj = JSON.parse(jsonInput);
+      const newForm = { ...form };
+      if(obj.token) newForm.token = obj.token;
+      if(obj.radio) newForm.radio = obj.radio;
+      if(obj.mcc !== undefined) newForm.mcc = String(obj.mcc);
+      if(obj.mnc !== undefined) newForm.mnc = String(obj.mnc);
+      const cells = obj.cells;
+      if(cells && cells.length > 0) {
+        const cell = cells[0];
+        if(cell.lac !== undefined) newForm.lac = String(cell.lac);
+        if(cell.cid !== undefined) newForm.cellid = String(cell.cid);
+      }
+      setForm(newForm);
+      setMultiResults([]);
+      if(cells && cells.length > 1) {
+        setMultiResults(cells.map(c=>({ lac:c.lac, cid:c.cid, psc:c.psc })));
+      }
+      setInputMode('manual');
+    } catch(e) { alert('Invalid JSON. Please check the format.'); }
+  };
+
+  const lookup = async (overrideForm) => {
+    const f = overrideForm || form;
+    setLoading(true); setResult(null);
+    try {
+      const r = await api.post('/api/geolocation/cell', { mcc:f.mcc, mnc:f.mnc, lac:f.lac, cellid:f.cellid, radio:f.radio, token:f.token });
+      setResult(r);
+      if(r.lat && mapRef.current) {
+        if(mapInst.current) mapInst.current.remove();
+        const map = L.map(mapRef.current).setView([r.lat,r.lon],15);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+        const ico = L.divIcon({ html:`<div style="background:var(--amber);width:16px;height:16px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.4)"></div>`, iconAnchor:[8,8] });
+        L.marker([r.lat,r.lon],{icon:ico}).addTo(map).bindPopup(`<b>Cell ID: ${f.cellid}</b><br>LAC: ${f.lac}<br>Source: ${r.source}`).openPopup();
+        mapInst.current = map;
+      }
+    } catch(e) { setResult({ error:e.message }); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { return () => { if(mapInst.current) mapInst.current.remove(); }; }, []);
+
+  return (
+    <div>
+      <div className="section-heading">Cell Tower Geolocation</div>
+      <div className="tab-row">
+        <button className={`tab-btn ${inputMode==='json'?'active':''}`} onClick={()=>setInputMode('json')}>Paste JSON</button>
+        <button className={`tab-btn ${inputMode==='manual'?'active':''}`} onClick={()=>setInputMode('manual')}>Manual Entry</button>
+      </div>
+
+      {inputMode==='json' && (
+        <div className="card card-amber" style={{marginBottom:'16px'}}>
+          <div style={{marginBottom:'10px'}}>
+            <label className="field-label">Paste JSON (OpenCellID / GSM Modem Format)</label>
+            <textarea
+              className="field-input"
+              rows={7}
+              style={{fontFamily:"'DM Mono',monospace",fontSize:'12px',resize:'vertical'}}
+              placeholder={'{\n  "token": "pk.your_token_here",\n  "radio": "lte",\n  "mcc": 404,\n  "mnc": 20,\n  "cells": [{\n    "lac": 1,\n    "cid": 5632016,\n    "psc": 0\n  }],\n  "address": 1\n}'}
+              value={jsonInput}
+              onChange={e=>setJsonInput(e.target.value)}
+            />
+          </div>
+          <button className="btn-primary" onClick={parseAndFill}>Parse & Load Fields →</button>
+        </div>
+      )}
+
+      <div className="card" style={{marginBottom:'16px'}}>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:'14px',marginBottom:'14px'}}>
+          <div>
+            <label className="field-label">API Token (OpenCellID)</label>
+            <input className="field-input" placeholder="pk.your_token_here" value={form.token} onChange={e=>setForm({...form,token:e.target.value})}/>
+          </div>
+          <div>
+            <label className="field-label">Radio Type</label>
+            <select className="field-input field-select" value={form.radio} onChange={e=>setForm({...form,radio:e.target.value})}>
+              <option value="lte">LTE (4G)</option>
+              <option value="gsm">GSM (2G)</option>
+              <option value="wcdma">WCDMA (3G)</option>
+              <option value="cdma">CDMA</option>
+            </select>
+          </div>
+          <div>
+            <label className="field-label">MCC (Country Code)</label>
+            <input className="field-input" placeholder="404" value={form.mcc} onChange={e=>setForm({...form,mcc:e.target.value})}/>
+          </div>
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:'14px',marginBottom:'18px'}}>
+          <div>
+            <label className="field-label">MNC (Network Code)</label>
+            <input className="field-input" placeholder="20" value={form.mnc} onChange={e=>setForm({...form,mnc:e.target.value})}/>
+          </div>
+          <div>
+            <label className="field-label">LAC (Location Area Code)</label>
+            <input className="field-input" placeholder="1" value={form.lac} onChange={e=>setForm({...form,lac:e.target.value})}/>
+          </div>
+          <div>
+            <label className="field-label">Cell ID (CID)</label>
+            <input className="field-input" placeholder="5632016" value={form.cellid} onChange={e=>setForm({...form,cellid:e.target.value})}/>
+          </div>
+        </div>
+        <button className="btn-primary" onClick={()=>lookup()} disabled={loading}>
+          {loading ? 'Locating…' : 'Locate Cell Tower'}
+        </button>
+      </div>
+
+      {multiResults.length>1 && (
+        <div className="card" style={{marginBottom:'16px'}}>
+          <div className="section-heading">Multiple Cells Detected</div>
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead><tr><th>#</th><th>LAC</th><th>Cell ID</th><th>PSC</th><th>Action</th></tr></thead>
+              <tbody>{multiResults.map((c,i)=>(
+                <tr key={i}>
+                  <td>{i+1}</td>
+                  <td>{c.lac}</td>
+                  <td style={{color:'var(--amber)'}}>{c.cid}</td>
+                  <td>{c.psc}</td>
+                  <td><button className="btn-ghost" style={{padding:'4px 10px',fontSize:'10px'}} onClick={()=>{ const f2={...form,lac:String(c.lac),cellid:String(c.cid)}; setForm(f2); lookup(f2); }}>Locate</button></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {result && !result.error && (
+        <div className="card">
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'12px',marginBottom:'16px'}}>
+            <div><div className="field-label">Latitude</div><div style={{fontFamily:"'DM Mono',monospace",fontSize:'14px',color:'var(--amber)'}}>{result.lat}</div></div>
+            <div><div className="field-label">Longitude</div><div style={{fontFamily:"'DM Mono',monospace",fontSize:'14px',color:'var(--amber)'}}>{result.lon}</div></div>
+            <div><div className="field-label">Data Source</div><div style={{fontFamily:"'DM Mono',monospace",fontSize:'12px',color:'var(--slate)'}}>{result.source}</div></div>
+          </div>
+          {result.accuracy && <div style={{marginBottom:'12px',fontFamily:"'DM Mono',monospace",fontSize:'12px',color:'var(--slate-light)'}}>Accuracy: ±{result.accuracy}m</div>}
+          <div ref={mapRef} style={{height:'360px',borderRadius:'6px',overflow:'hidden',border:'1px solid var(--rule)'}}/>
+        </div>
+      )}
+      {result?.error && <div className="alert alert-error">Error: {result.error}</div>}
+    </div>
+  );
+}
+
+// ---------- CASE VIEW ----------
+function CaseView({ caseId, navigate }) {
+  const [caseInfo, setCaseInfo] = useState(null);
+  const [refresh, setRefresh] = useState(0);
+  const [active, setActive] = useState(0);
+
+  const modules = [
+    { name:'Records', icon:'☰', comp:RecordsTab },
+    { name:'Top Contacts', icon:'◎', comp:ContactsTab },
+    { name:'Hourly Pattern', icon:'⊡', comp:HourlyTab },
+    { name:'Relationships', icon:'⬡', comp:RelationshipTab },
+    { name:'Behaviour', icon:'⚡', comp:BehaviorTab },
+    { name:'Heatmap', icon:'▦', comp:HeatmapTab },
+    { name:'Geolocation', icon:'◉', comp:GeolocationTab },
+  ];
+
+  useEffect(() => { api.get(`/api/cases/${caseId}`).then(setCaseInfo).catch(console.error); }, [caseId, refresh]);
+
+  const Comp = modules[active].comp;
+
+  return (
+    <div style={{display:'flex',minHeight:'calc(100vh - 60px)'}}>
+      {/* SIDEBAR */}
+      <div className="sidebar">
+        <div style={{padding:'16px 20px 8px'}}>
+          <button className="btn-ghost" style={{width:'100%',fontSize:'11px',padding:'7px'}} onClick={()=>navigate('#/')}>← All Cases</button>
+        </div>
+        {caseInfo && (
+          <div style={{padding:'12px 20px',borderBottom:'1px solid rgba(200,136,42,0.15)',marginBottom:'4px'}}>
+            <div style={{fontFamily:"'DM Mono',monospace",fontSize:'10px',color:'var(--amber)',letterSpacing:'1px',marginBottom:'4px'}}>{caseInfo.case_number}</div>
+            <div style={{fontFamily:"'Playfair Display',serif",fontSize:'14px',color:'#fff',lineHeight:'1.3',marginBottom:'6px'}}>{caseInfo.title}</div>
+            <div style={{fontFamily:"'DM Mono',monospace",fontSize:'10px',color:'var(--slate-light)'}}>Target: {caseInfo.subscriber_number}</div>
+            {caseInfo.officer_name && (
+              <div style={{fontFamily:"'DM Mono',monospace",fontSize:'10px',color:'var(--slate-light)',marginTop:'4px'}}>
+                I.O.: {caseInfo.officer_name}
+                {caseInfo.officer_designation && <span style={{display:'block',color:'rgba(200,136,42,0.6)'}}>{caseInfo.officer_designation}</span>}
+              </div>
+            )}
+            <div style={{fontFamily:"'DM Mono',monospace",fontSize:'10px',color:'var(--slate-light)',marginTop:'4px'}}>{caseInfo.record_count} records</div>
+          </div>
+        )}
+        <div className="sidebar-section-label">Analysis Modules</div>
+        {modules.map((m,i)=>(
+          <div key={i} className={`sidebar-item ${active===i?'active':''}`} onClick={()=>setActive(i)}>
+            <span className="sidebar-icon">{m.icon}</span>
+            <span>{m.name}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* MAIN */}
+      <div className="main-content">
+        <div className="page-header">
+          <div>
+            <div className="page-title">{modules[active].name}</div>
+            <div className="page-sub">VARUNA / {caseInfo?.case_number} / {modules[active].name.toUpperCase()}</div>
+          </div>
+        </div>
+        <UploadPanel caseId={caseId} onDone={()=>setRefresh(r=>r+1)}/>
+        <div className="card">
+          <Comp caseId={caseId} key={refresh+'-'+active}/>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- APP ----------
+function App() {
+  const { hash, navigate } = useRoute();
+  const match = hash.match(/^#\/case\/(\d+)/);
+  return (
+    <div>
+      <Topbar navigate={navigate}/>
+      {match ? <CaseView caseId={parseInt(match[1])} navigate={navigate}/> : <HomePage navigate={navigate}/>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
